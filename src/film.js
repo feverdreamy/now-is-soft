@@ -1,0 +1,38 @@
+// Films the real page frame by frame, with its own sound, into film.mp4.
+// Needs ffmpeg, Chrome and puppeteer-core (npm install puppeteer-core). OUT: a folder for the files. CHROME: where Chrome is.
+const pp=require(process.env.PUPPETEER||'puppeteer-core');const {pathToFileURL}=require('url');const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');
+const out=process.env.OUT||'.', root=path.join(__dirname,'..');
+function inPage(){
+  const FPS=60,LEN=41,W=1920,H=1080; const c2=document.createElement('canvas'); c2.width=W;c2.height=H; const x=c2.getContext('2d');
+  const s01=(a,b,t)=>ss(a,b,t);
+  let T=0; const oc=new OfflineAudioContext(2,48000*LEN,48000); Object.defineProperty(oc,'currentTime',{get:()=>T}); window.AudioContext=function(){ return oc; }; oc.resume=()=>{};
+  fade=1; touched=true; base=11; cam.dist=21.5; cam.yaw=-.10; audio(); for(let i=0;i<70;i++){ idle=0; update(1/60); draw(); } base=11; clock=20;
+  const TEXT=[[.5,2.6,"It's eleven in the morning."],[3.0,7.4,'Hold, and it gets later there.'],[8.0,11.4,'Let go, and the night rolls out.'],[12.6,17.2,'Where it bends, people turn up twice.'],[19.6,23.4,'At night, hold to find the day.'],[24.9,27.4,'Every dawn, someone sits on this wall.'],[27.7,30.3,'Every dusk, someone else does.'],[30.8,32.9,'So bend it.']];
+  // cursor: time, x, z on the ground
+  const CUR=[[0,5.2,5.5],[1.4,5.0,5.2],[2.5,.9,1.6],[4.8,.9,1.6],[7.3,-2.6,.6],[8.6,-2.6,.6],[11.6,-.9,.9],[13.8,-.9,.9],[16.8,2.4,.9],[18.6,2.6,1.6],[20.0,.2,2.6],[22.8,-1.4,1.2],[25,-1.4,2.8],[27.6,.2,3.2],[30.3,2.35,1.9],[LEN,2.35,1.9]];
+  const HOLD=[[2.7,7.5],[12.2,17.0],[20.1,23.2],[31.2,34.6]];
+  const cur=t=>{ let i=0; while(i<CUR.length-2&&CUR[i+1][0]<t) i++; const a=CUR[i],b=CUR[i+1],f=s01(a[0],b[0],t); return[mixn(a[1],b[1],f),mixn(a[2],b[2],f)]; };
+  const proj=(X,Y,Z)=>{ const m=VPm,w=m[3]*X+m[7]*Y+m[11]*Z+m[15]; return[((m[0]*X+m[4]*Y+m[8]*Z+m[12])/w*.5+.5)*W,(.5-(m[1]*X+m[5]*Y+m[9]*Z+m[13])/w*.5)*H]; };
+  let held=false,first=true;
+  window.FILM={LEN,FPS,c2,step(n){ const t=n/FPS; T=t; const [cx,cz]=cur(t); const want=HOLD.some(h=>t>=h[0]&&t<h[1]);
+    if(want&&!held){ NIS.press(cx,cz); held=true; } if(!want&&held){ letgo(); held=false; } if(held){ hold.tx=cx; hold.tz=cz; } idle=0;
+    if(t>17.6&&t<19.5) base=mixn(FILM.b1??=base,21.45,s01(17.6,19.5,t)); if(t>23.7&&t<25.3) base=mixn(FILM.b2??=base,29.72,s01(23.7,25.3,t)); if(t>24.5) shown.n=3;
+    cam.dist=21.5-8.6*s01(10.9,12.9,t)*(1-s01(17.4,19.4,t))-10.4*s01(24.0,26.8,t)-2.7*s01(32.6,36.6,t); cam.yaw=-.10+.20*s01(0,11,t)-.16*s01(11,18,t)+.14*s01(18,25,t)-.08*s01(25,34,t); cam.yv=cam.pv=0;
+    update(1/FPS); draw(); gl.finish(); x.drawImage(cv,0,0,W,H);
+    // words
+    x.textAlign='center'; x.textBaseline='alphabetic'; const word=(s,size,y,a,it=true)=>{ x.save(); x.globalAlpha=a; x.font=(it?'italic ':'')+size+'px "Palatino Linotype",Palatino,Georgia,serif'; x.shadowColor='rgba(6,10,36,.85)'; x.shadowBlur=26; x.fillStyle='#fff8ea'; x.fillText(s,W/2,y); x.shadowBlur=7; x.fillText(s,W/2,y); x.restore(); };
+    for(const [a,b,s] of TEXT){ const k=s01(a,a+.45,t)*(1-s01(b-.4,b,t)); if(k>0) word(s,60,H-86,k); }
+    // cursor and the hour under it
+    const ca=s01(1.2,1.7,t)*(1-s01(34.8,35.4,t))*(1-s01(17.2,17.7,t)*(1-s01(19.4,19.8,t)))*(1-s01(23.4,23.9,t)*(1-s01(28.4,29.0,t))); if(ca>0){ const [px,py]=proj(cx,Math.max(ground(cx,cz),0),cz); x.save(); x.globalAlpha=ca; x.translate(px,py); if(held){ const q=Math.min(1,hold.t/.35); x.strokeStyle='rgba(255,248,234,.9)'; x.lineWidth=3; x.beginPath(); x.arc(0,0,17+13*q,0,7); x.stroke(); } const k=held?.92:1; x.scale(1.75*k,1.75*k); x.beginPath(); x.moveTo(0,0);x.lineTo(0,17);x.lineTo(4,13.2);x.lineTo(6.9,19.6);x.lineTo(9.6,18.4);x.lineTo(6.8,12.2);x.lineTo(12.2,12);x.closePath(); x.shadowColor='rgba(0,0,0,.5)'; x.shadowBlur=8; x.fillStyle='#fff'; x.fill(); x.shadowBlur=0; x.lineWidth=1.1; x.strokeStyle='#1b2340'; x.stroke(); x.restore();
+      if(held){ x.save(); x.globalAlpha=Math.min(1,hold.k*1.5)*ca; x.font='46px "Palatino Linotype",Georgia,serif'; x.shadowColor='rgba(6,10,36,.9)'; x.shadowBlur=18; x.fillStyle='#fff8ea'; x.fillText(fmt(base+at(hold.x,hold.z)),px,py-52); x.fillText(fmt(base+at(hold.x,hold.z)),px,py-52); x.restore(); } }
+    const e=s01(37.4,38.6,t); if(e>0){ word('Now Is Soft',150,H-84,e,false); } const f=s01(LEN-.9,LEN-.05,t); if(f>0){ x.fillStyle='rgba(4,6,20,'+f+')'; x.fillRect(0,0,W,H); }
+    return[+t.toFixed(2),!!meet]; },
+  async record(){ const send=[]; let err=null; const enc=new VideoEncoder({output:c=>{ const b=new Uint8Array(c.byteLength); c.copyTo(b); send.push(b); },error:e=>err=String(e)}); enc.configure({codec:'avc1.640033',width:W,height:H,bitrate:45e6,framerate:FPS,hardwareAcceleration:'prefer-software',avc:{format:'annexb'}}); let met0=null;
+    const flush=async()=>{ if(!send.length) return; const n=send.reduce((a,b)=>a+b.length,0),j=new Uint8Array(n); let o=0; for(const b of send.splice(0)){ j.set(b,o); o+=b.length; } const u=await new Promise(r=>{ const f=new FileReader(); f.onload=()=>r(f.result); f.readAsDataURL(new Blob([j])); }); await window.nodeWrite('v',u.slice(u.indexOf(',')+1)); };
+    for(let n=0;n<LEN*FPS;n++){ const r=this.step(n); if(r[1]&&met0===null) met0=r[0]; const fr=new VideoFrame(c2,{timestamp:n*1e6/FPS}); enc.encode(fr,{keyFrame:n%120===0}); fr.close(); const w0=performance.now(); while(enc.encodeQueueSize>6){ await new Promise(r=>setTimeout(r,1)); if(performance.now()-w0>8000) return{err:'encoder stuck at frame '+n}; } if(err) return{err}; if(n%60===0) await flush(); } await enc.flush(); await flush();
+    const a0=performance.now(),b=await oc.startRendering(); this.audioMs=performance.now()-a0; const L=b.getChannelData(0),Rr=b.getChannelData(1),p=new Int16Array(L.length*2); let pk=0; for(let i=0;i<L.length;i++) pk=Math.max(pk,Math.abs(L[i]),Math.abs(Rr[i])); const g=Math.min(3,.8/pk); for(let i=0;i<L.length;i++){ p[i*2]=L[i]*g*32767; p[i*2+1]=Rr[i]*g*32767; } const u8=new Uint8Array(p.buffer); for(let o=0;o<u8.length;o+=3e6){ const u=await new Promise(r=>{ const f=new FileReader(); f.onload=()=>r(f.result); f.readAsDataURL(new Blob([u8.slice(o,o+3e6)])); }); await window.nodeWrite('a',u.slice(u.indexOf(',')+1)); }
+    return{met0,peak:pk,audioMs:this.audioMs}; }};
+}
+(async()=>{ const b=await pp.launch({executablePath:process.env.CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:'new',protocolTimeout:100000,args:['--use-angle=d3d11','--ignore-gpu-blocklist','--mute-audio']}); try{ const p=await b.newPage(); await p.setViewport({width:1920,height:1080}); p.on('pageerror',e=>console.log('ERR',String(e).slice(0,600))); const V=out+'/v.h264',A=out+'/a.raw'; for(const f of[V,A]) fs.writeFileSync(f,''); await p.exposeFunction('nodeWrite',(k,s)=>fs.appendFileSync(k==='v'?V:A,Buffer.from(s,'base64')));
+  await p.goto(pathToFileURL(path.join(root,'Now Is Soft.html')).href+'?manual&fix'); await p.waitForFunction('window.NIS'); await p.evaluate(inPage); const t=Date.now(); console.log(JSON.stringify(await p.evaluate('FILM.record()')),'seconds',(Date.now()-t)/1000); } finally{ await b.close(); }
+  execFileSync('ffmpeg',['-y','-v','error','-r','60','-i',out+'/v.h264','-f','s16le','-ar','48000','-ac','2','-i',out+'/a.raw','-c:v','libx264','-preset','fast','-crf','19','-maxrate','16M','-bufsize','32M','-pix_fmt','yuv420p','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-af','afade=t=out:st=39.6:d=1.4','-c:a','aac','-b:a','256k','-shortest','-movflags','+faststart','-map_metadata','-1',out+'/film.mp4']); console.log('done'); })().catch(e=>{ console.log('FAIL',e.message); process.exit(1); });
